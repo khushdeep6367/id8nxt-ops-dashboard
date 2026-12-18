@@ -15,18 +15,18 @@ export function Filters({ value, meta, update }: Props) {
     dialog.current?.close();
   };
   return <div className="filters">
-    <label className="search"><Icon name="search" size={18} />
+    <label className="search" data-active={!!value.q}><Icon name="search" size={18} />
       <input type="search" aria-label="Search services" placeholder="Search services" value={value.q}
         onChange={e => update({ ...value, q: e.target.value })} />
     </label>
-    <label className="select"><Icon name="grid" />
+    <label className="select" data-active={!!value.service}><Icon name="grid" />
       <select aria-label="Filter by service" value={value.service}
         onChange={e => update({ ...value, service: e.target.value, q: "" })}>
         <option value="">All services</option>
         {meta.services.map(name => <option key={name}>{name}</option>)}
       </select><Icon name="down" />
     </label>
-    <button className="outline dates" onClick={() => {
+    <button className="outline dates" data-active={value.from !== meta.from || value.to !== meta.to} onClick={() => {
       setDraft({from: value.from, to: value.to});
       dialog.current?.showModal();
     }}><Icon name="calendar" />
@@ -40,6 +40,7 @@ export function Filters({ value, meta, update }: Props) {
           <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}><Icon name="close" size={20} /></button></div>
         <div className="presets">{[1, 7, 14, 30].map(days =>
           <button type="button" className="outline" key={days}
+            aria-pressed={value.from === shift(availableTo, 1 - days) && value.to === availableTo}
             onClick={() => apply(shift(availableTo, 1 - days), availableTo)}>
             {days === 1 ? "Latest day" : days + " days"}
           </button>)}

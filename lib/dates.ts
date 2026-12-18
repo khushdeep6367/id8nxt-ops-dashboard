@@ -13,3 +13,7 @@ export function shift(date: string, days: number) {
 export function lengthInDays(from: string, to: string) {
   return (Date.parse(to) - Date.parse(from)) / DAY + 1;
 }
+
+export function calendar(from: string, to: string) {
+  return Array.from({ length: lengthInDays(from, to) }, (_, i) => shift(from, i));
+}

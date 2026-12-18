@@ -28,3 +28,18 @@ it("uses calendar days and suppresses partial changes", () => {
   const missing = series().map((r, i) => i === 9 ? {...r, p95_ms: null} : r);
   expect(detect(missing, end)).toMatchObject({severity: "insufficient", latencyChangePct: null});
 });
+
+it("handles a zero baseline without inventing a relative percentage", () => {
+  const history = series().map((row, i) => ({ ...row, errors: i < 7 ? 0 : 2 }));
+  expect(detect(history, end)).toMatchObject({
+    severity: "warning", errorRateChangePct: null, rate: { baseline: 0, recent: 0.002 }
+  });
+});
+
+it("suppresses only the incomplete latency comparison", () => {
+  const history = series(20, 200).map((row, i) => i ? row : { ...row, p95_ms: null });
+  expect(detect(history, end)).toMatchObject({
+    severity: "critical", partial: true, errorRateChangePct: 100, latencyChangePct: null,
+    rate: { baseline: 0.01, recent: 0.02 }, p95: null
+  });
+});

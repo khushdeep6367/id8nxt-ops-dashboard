@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { dailySeries } from "../lib/series";
 import type { Filters as Query } from "../lib/types";
 import type { Usage } from "../lib/usage";
 import { Alerts } from "./Alerts";
@@ -14,6 +15,9 @@ export default function Dashboard({ initial }: { initial: Usage }) {
   const defaults = { service: "", q: "", from: initial.meta.from, to: initial.meta.to };
   const [filters, setFilters] = useState<Query>(defaults);
   const [data, setData] = useState(initial);
+  const series = useMemo(() => dailySeries(data), [data]);
+  const [chartService, setChartService] = useState("");
+  const [latency, setLatency] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const pending = useRef<AbortController | null>(null);
@@ -24,6 +28,7 @@ export default function Dashboard({ initial }: { initial: Usage }) {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
+    if (next.service !== filters.service || next.q !== filters.q) setChartService("");
     setFilters(next);
     setFailure("");
     setBusy(true);
@@ -43,8 +48,21 @@ export default function Dashboard({ initial }: { initial: Usage }) {
     update({ ...filters, service, q: "" });
     window.scrollTo({ top: 0 });
   };
-  const reset = () => update(defaults);
-  const filtered = !!(filters.service || filters.q || filters.from !== defaults.from || filters.to !== defaults.to);
+  function reset() {
+    setLatency(false);
+    setChartService("");
+    update(defaults);
+  }
+  function showQuality() {
+    if (!quality.current) return;
+    quality.current.open = true;
+    quality.current.scrollIntoView({ block: "start" });
+    quality.current.querySelector("summary")?.focus({preventScroll: true});
+  }
+  const filtered = filters.service || filters.q || filters.from !== defaults.from || filters.to !== defaults.to;
+  const focused = data.meta.service && data.byService[0];
+  const missing = data.byService.length > 0 && !data.rows.length;
+  const quarantined = data.quality.issues.some(issue => issue.date === data.meta.to && issue.action.startsWith("Quarantined"));
   return <>
     <header><div className="wrap">
       <div className="brand">
@@ -54,31 +72,38 @@ export default function Dashboard({ initial }: { initial: Usage }) {
         </svg>id8nxt<span>Operations</span>
       </div>
       <div className="tools"><span className="updated">Data through {dateLabel(data.meta.availableTo, true)}</span>
-        <button onClick={() => {
-          if (quality.current) {
-            quality.current.open = true;
-            quality.current.scrollIntoView({ block: "start" });
-            quality.current.querySelector("summary")?.focus({preventScroll: true});
-          }
-        }}><Icon name="database" />Data quality<span className="count">{data.quality.issues.length}</span></button>
+        <button onClick={showQuality}><Icon name="database" />Data quality<span className="count">{data.quality.issues.length}</span></button>
       </div>
     </div></header>
     <main className="wrap">
       <div className="toolbar">
-        <div className="inline"><h1>Service overview</h1>
-          {filtered && <button className="reset" onClick={reset}>Reset</button>}</div>
+        <div>
+          <div className="inline">
+            <h1>{focused ? focused.service : "Service overview"}</h1>
+            {focused && <button className="reset" onClick={() => focus("")}>← All services</button>}
+            {(filtered || latency || chartService) && <button className="reset" onClick={reset}>Reset</button>}
+          </div>
+          {focused && <small>{focused.region} · {data.meta.from !== data.meta.to && dateLabel(data.meta.from) + " – "}{dateLabel(data.meta.to, true)}</small>}
+        </div>
         <Filters value={filters} meta={initial.meta} update={update} />
       </div>
       <div className="results" aria-busy={busy}>
         {failure ? <div className="panel empty" role="alert">{failure}
           <button className="outline" onClick={() => update(filters)}>Retry</button></div> :
-        !data.rows.length ? <div className="panel empty"><h2>No matching usage</h2>
+        missing ? <div className="panel empty" role="status">
+          <h2>No observation for {data.byService.map(r => r.service).join(", ")} on {dateLabel(data.meta.to, true)}</h2>
+          <p>{quarantined ? "A conflicting record was quarantined that day. Its service could not be verified." :
+            "There is no recorded usage for this selection."}</p>
+          <button className="outline" onClick={showQuality}>View data quality details</button>
+        </div> :
+        !data.rows.length ? <div className="panel empty" role="status"><h2>No matching services</h2>
           <button className="outline" onClick={reset}>Reset filters</button></div> :
         <>
           <Alerts data={data} focus={focus} />
-          <KpiCards data={data} />
-          <TrendChart data={data} />
-          <ServiceTable data={data} focus={focus} />
+          <KpiCards data={data} series={series} />
+          <TrendChart data={data} series={series} selected={chartService} setSelected={setChartService}
+            latency={latency} setLatency={setLatency} />
+          <ServiceTable data={data} series={series} focus={focus} />
         </>}
       </div>
       <details className="panel quality" ref={quality}>

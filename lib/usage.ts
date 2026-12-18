@@ -37,14 +37,22 @@ export function getUsage(input: Partial<Filters> = {}) {
       health: detect(records, to),
     };
   }).sort((a, b) => rank[a.health.severity] - rank[b.health.severity] || b.errors - a.errors);
-  const alerts = byService.filter(r => rank[r.health.severity] < 2)
-    .map(r => ({ service: r.service, ...r.health }));
+  const assessedServices = byService.filter(r => r.health.severity !== "insufficient").length;
+  // Keep the fleet denominator independent of search and service filters.
+  const latest = rows.filter(r => r.date === to);
+  const fleetErrors = latest.reduce((sum, row) => sum + row.errors, 0);
+  const alerts = byService.filter(r => rank[r.health.severity] < 2).map(r => {
+    const errors = latest.find(row => row.service === r.service)?.errors;
+    const impact = latest.length === services.length && fleetErrors && errors !== undefined
+      ? { errors, share: errors / fleetErrors } : null;
+    return { service: r.service, impact, ...r.health };
+  });
   // Percentiles for different services cannot be combined into a fleet percentile.
   return {
     meta: { from, to, service, q, availableFrom, availableTo, services, baselineFrom },
     summary: {
       requests: totals.requests, errors: totals.errors, errorRate: totals.errorRate,
-      costUsd: totals.costUsd, degradingServices: alerts.length,
+      costUsd: totals.costUsd, degradingServices: alerts.length, assessedServices,
       errorRateChangePp: change(totals, baseline, "errorRate", true),
       costChangePct: change(totals, baseline, "costUsd"),
       missing: totals.missing, invalidCosts: totals.invalidCosts, zeroTraffic: totals.zeroTraffic,

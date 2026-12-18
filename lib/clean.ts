@@ -1,4 +1,4 @@
-import { validDate } from "./dates";
+import { calendar, validDate } from "./dates";
 import type { Issue, UsageRow } from "./types";
 
 export function clean(raw: UsageRow[]) {
@@ -60,7 +60,8 @@ export function clean(raw: UsageRow[]) {
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.service.localeCompare(b.service));
   const services = [...new Set(rows.map(r => r.service))].sort();
   const keys = new Set(rows.map(r => r.date + "|" + r.service));
-  for (const date of new Set(raw.map(r => r.date).filter(validDate))) {
+  const dates = raw.map(r => r.date).filter(validDate).sort();
+  for (const date of dates.length ? calendar(dates[0], dates[dates.length - 1]) : []) {
     for (const service of services) {
       if (!keys.has(date + "|" + service)) {
         issues.push({ date, service, issue: "Missing service-day", action: "Left a gap", record: null });

@@ -32,3 +32,11 @@ it("retains valid metrics when cost or latency is unusable", () => {
   expect(rows.find(r => r.cost_usd === null)).toMatchObject({ service: "search", requests: 273809, p95_ms: 248 });
   expect(rows.filter(r => r.p95_ms === null).map(r => r.date)).toEqual(["2026-10-05", "2026-10-15"]);
 });
+
+it("reports a missing calendar day even when every service is absent", () => {
+  const { quality, rows } = clean(raw.filter(row => row.date !== "2026-10-07"));
+  const missing = quality.issues.filter(i => i.date === "2026-10-07");
+  expect(missing).toHaveLength(8);
+  expect(missing.every(i => i.record === null)).toBe(true);
+  expect(rows.some(row => row.date === "2026-10-07")).toBe(false);
+});

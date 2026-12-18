@@ -1,5 +1,5 @@
 import { shift } from "./dates";
-import { change, metrics } from "./metrics";
+import { change, incomplete, metrics } from "./metrics";
 import type { UsageRow } from "./types";
 
 export function detect(history: UsageRow[], end: string) {
@@ -16,8 +16,14 @@ export function detect(history: UsageRow[], end: string) {
     recent.medianP95 > base.medianP95 && recent.medianP95 >= base.medianP95 * 1.5;
   const severity = errors && latency ? "critical" : errors || latency ? "warning" :
     !rateReady || !latencyReady ? "insufficient" : "stable";
+  // A partial baseline may trigger a warning, but cannot support a numeric comparison.
+  const comparison = (key: "errorRate" | "medianP95") =>
+    incomplete(recent, key) || incomplete(base, key) ? null :
+      { baseline: base[key]!, recent: recent[key]! };
   return {
     severity, errors, latency,
+    rate: comparison("errorRate"),
+    p95: comparison("medianP95"),
     partial: !!(recent.missing || base.missing || recent.missingLatency || base.missingLatency ||
       recent.zeroTraffic || base.zeroTraffic),
     errorRateChangePct: change(recent, base, "errorRate"),

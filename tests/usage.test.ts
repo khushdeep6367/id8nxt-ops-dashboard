@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { defaultUsage, getUsage } from "../lib/usage";
 import { shift } from "../lib/dates";
+import { dailySeries } from "../lib/series";
 
 it("uses the actual dataset boundaries and only known spend", () => {
   const data = getUsage();
@@ -31,4 +32,30 @@ it("uses history outside the filter without looking ahead or flagging weekend di
     expect(alerts.map(a => a.service)).toEqual(i < 21 ? [] : ["search"]);
     if (i >= 21) expect(alerts[0].severity).toBe(i === 21 ? "warning" : "critical");
   }
+});
+
+it("keeps latest-day impact scoped to the whole fleet during drill-down", () => {
+  const alert = defaultUsage().alerts[0];
+  expect(alert.impact).toEqual({ errors: 9911, share: 9911 / 12884 });
+  expect(alert.rate?.baseline).toBeCloseTo(0.017366, 6);
+  expect(alert.p95).toEqual({ baseline: 713, recent: 1252 });
+  expect(getUsage({service: "search", q: "arc"}).alerts[0]).toEqual(alert);
+  expect(getUsage({to: "2026-10-29"}).alerts[0].impact?.errors).toBe(8486);
+});
+
+it("separates unassessed services from fully assessed services", () => {
+  expect(getUsage({to: "2026-10-07"}).summary.assessedServices).toBe(0);
+  expect(getUsage({to: "2026-10-19"}).summary.assessedServices).toBe(7);
+  expect(defaultUsage().summary.assessedServices).toBe(8);
+});
+
+it("keeps gaps aligned across chart series and limits exclusions to the affected measure", () => {
+  const all = dailySeries(getUsage());
+  expect(all.days).toHaveLength(30);
+  expect(all.rates[18]).toBeNull();
+  expect(all.costs[8]).toBeNull();
+  expect(all.rates[8]).toBeGreaterThan(0);
+  expect(all.services.get("web-gateway")?.rates[18]).toBeNull();
+  expect(all.services.get("media-resize")?.p95[4]).toBeNull();
+  expect(all.services.get("media-resize")?.rates[4]).toBeGreaterThan(0);
 });
